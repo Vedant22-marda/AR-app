@@ -1,0 +1,726 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AR Measurement Tool</title>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+            overflow: hidden;
+            background: #000;
+        }
+
+        #ar-canvas {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            touch-action: none;
+        }
+
+        .ui-overlay {
+            position: fixed;
+            top: 0;
+            left: 0;
+            right: 0;
+            bottom: 0;
+            pointer-events: none;
+            z-index: 10;
+        }
+
+        .top-bar {
+            position: absolute;
+            top: 0;
+            left: 0;
+            right: 0;
+            padding: 16px;
+            background: linear-gradient(to bottom, rgba(0,0,0,0.7), transparent);
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            color: white;
+        }
+
+        .app-title {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            font-size: 18px;
+            font-weight: bold;
+        }
+
+        .status-badge {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            font-size: 14px;
+            background: rgba(34, 197, 94, 0.2);
+            border: 1px solid rgb(34, 197, 94);
+            border-radius: 20px;
+            padding: 4px 12px;
+        }
+
+        .status-dot {
+            width: 8px;
+            height: 8px;
+            background: rgb(34, 197, 94);
+            border-radius: 50%;
+            animation: pulse 2s infinite;
+        }
+
+        @keyframes pulse {
+            0%, 100% { opacity: 1; }
+            50% { opacity: 0.5; }
+        }
+
+        .instructions {
+            position: absolute;
+            top: 80px;
+            left: 16px;
+            right: 16px;
+            text-align: center;
+        }
+
+        .instructions-box {
+            background: rgba(0,0,0,0.8);
+            backdrop-filter: blur(10px);
+            color: white;
+            padding: 12px 16px;
+            border-radius: 8px;
+            display: inline-block;
+            max-width: 400px;
+        }
+
+        .debug-info {
+            position: absolute;
+            top: 140px;
+            left: 16px;
+            right: 16px;
+            text-align: center;
+        }
+
+        .debug-box {
+            background: rgba(0,0,0,0.8);
+            backdrop-filter: blur(10px);
+            color: #00ff00;
+            padding: 12px 16px;
+            border-radius: 8px;
+            display: inline-block;
+            max-width: 400px;
+            font-family: monospace;
+            font-size: 12px;
+            border: 1px solid rgba(0,255,0,0.3);
+        }
+
+        .distance-display {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            background: rgb(59, 130, 246);
+            color: white;
+            padding: 16px 24px;
+            border-radius: 16px;
+            font-size: 32px;
+            font-weight: bold;
+            box-shadow: 0 20px 40px rgba(0,0,0,0.5);
+            border: 4px solid white;
+        }
+
+        .error-display {
+            position: absolute;
+            top: 33%;
+            left: 16px;
+            right: 16px;
+            text-align: center;
+        }
+
+        .error-box {
+            background: rgba(239, 68, 68, 0.9);
+            backdrop-filter: blur(10px);
+            color: white;
+            padding: 12px 16px;
+            border-radius: 8px;
+            display: inline-flex;
+            align-items: center;
+            gap: 12px;
+            max-width: 400px;
+        }
+
+        .bottom-controls {
+            position: absolute;
+            bottom: 0;
+            left: 0;
+            right: 0;
+            padding: 24px;
+            background: linear-gradient(to top, rgba(0,0,0,0.7), transparent);
+            pointer-events: auto;
+        }
+
+        .controls-container {
+            max-width: 400px;
+            margin: 0 auto;
+        }
+
+        .btn {
+            width: 100%;
+            padding: 16px 24px;
+            border: none;
+            border-radius: 16px;
+            font-size: 18px;
+            font-weight: bold;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 12px;
+            transition: all 0.3s;
+            box-shadow: 0 10px 30px rgba(0,0,0,0.3);
+        }
+
+        .btn-primary {
+            background: rgb(59, 130, 246);
+            color: white;
+        }
+
+        .btn-primary:hover:not(:disabled) {
+            background: rgb(37, 99, 235);
+        }
+
+        .btn-primary:disabled {
+            background: rgb(75, 85, 99);
+            cursor: not-allowed;
+        }
+
+        .btn-group {
+            display: flex;
+            gap: 12px;
+        }
+
+        .btn-warning {
+            background: rgb(234, 179, 8);
+            color: white;
+            flex: 1;
+        }
+
+        .btn-danger {
+            background: rgb(239, 68, 68);
+            color: white;
+            flex: 1;
+        }
+
+        .measurement-history {
+            position: absolute;
+            left: 16px;
+            bottom: 128px;
+            pointer-events: auto;
+            max-width: 250px;
+        }
+
+        .history-box {
+            background: rgba(0,0,0,0.7);
+            backdrop-filter: blur(10px);
+            color: white;
+            border-radius: 8px;
+            padding: 12px;
+            max-height: 256px;
+            overflow-y: auto;
+        }
+
+        .history-title {
+            font-size: 12px;
+            font-weight: bold;
+            color: rgb(209, 213, 219);
+            margin-bottom: 8px;
+        }
+
+        .history-item {
+            font-size: 14px;
+            padding: 4px 0;
+            border-bottom: 1px solid rgb(55, 65, 81);
+        }
+
+        .history-item:last-child {
+            border-bottom: none;
+        }
+
+        .history-time {
+            color: rgb(156, 163, 175);
+            font-size: 12px;
+            margin-left: 8px;
+        }
+
+        .loading {
+            position: fixed;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            background: rgba(0,0,0,0.7);
+            color: white;
+            padding: 16px 24px;
+            border-radius: 8px;
+        }
+
+        .hidden {
+            display: none !important;
+        }
+
+        .center-crosshair {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            width: 40px;
+            height: 40px;
+            pointer-events: none;
+        }
+
+        .crosshair-line {
+            position: absolute;
+            background: rgba(0, 255, 0, 0.5);
+        }
+
+        .crosshair-h {
+            width: 40px;
+            height: 2px;
+            top: 50%;
+            left: 0;
+            transform: translateY(-50%);
+        }
+
+        .crosshair-v {
+            width: 2px;
+            height: 40px;
+            left: 50%;
+            top: 0;
+            transform: translateX(-50%);
+        }
+    </style>
+</head>
+<body>
+    <canvas id="ar-canvas"></canvas>
+
+    <div class="ui-overlay">
+        <div class="top-bar">
+            <div class="app-title">
+                <span>📏</span>
+                <span>AR Measure</span>
+            </div>
+            <div id="status-badge" class="status-badge hidden">
+                <div class="status-dot"></div>
+                <span>AR Active</span>
+            </div>
+        </div>
+
+        <div class="instructions">
+            <div class="instructions-box" id="instructions">
+                Tap "Start AR" to begin
+            </div>
+        </div>
+
+        <div class="debug-info">
+            <div class="debug-box" id="debug-info">
+                Status: Waiting...
+            </div>
+        </div>
+
+        <div class="center-crosshair">
+            <div class="crosshair-line crosshair-h"></div>
+            <div class="crosshair-line crosshair-v"></div>
+        </div>
+
+        <div id="distance-display" class="distance-display hidden"></div>
+
+        <div class="error-display">
+            <div id="error-box" class="error-box hidden">
+                <span>⚠️</span>
+                <span id="error-text"></span>
+            </div>
+        </div>
+
+        <div class="bottom-controls">
+            <div class="controls-container">
+                <button id="start-btn" class="btn btn-primary">
+                    <span>📷</span>
+                    <span>Start AR</span>
+                </button>
+                <div id="active-controls" class="btn-group hidden">
+                    <button id="clear-btn" class="btn btn-warning">
+                        <span>🗑️</span>
+                        <span>Clear</span>
+                    </button>
+                    <button id="end-btn" class="btn btn-danger">
+                        End Session
+                    </button>
+                </div>
+            </div>
+        </div>
+
+        <div id="measurement-history" class="measurement-history hidden">
+            <div class="history-box">
+                <div class="history-title">Recent Measurements</div>
+                <div id="history-list"></div>
+            </div>
+        </div>
+
+        <div id="loading" class="loading hidden">
+            Checking AR support...
+        </div>
+    </div>
+
+    <script>
+        // Global state
+        let xrSession = null;
+        let xrRefSpace = null;
+        let scene, camera, renderer;
+        let reticle = null;
+        let reticleVisible = false;
+        let points = [];
+        let lines = [];
+        let measurements = [];
+        let hitTestSource = null;
+        let hitTestResults = [];
+        let frameCount = 0;
+
+        // DOM elements
+        const canvas = document.getElementById('ar-canvas');
+        const startBtn = document.getElementById('start-btn');
+        const clearBtn = document.getElementById('clear-btn');
+        const endBtn = document.getElementById('end-btn');
+        const activeControls = document.getElementById('active-controls');
+        const statusBadge = document.getElementById('status-badge');
+        const instructions = document.getElementById('instructions');
+        const debugInfo = document.getElementById('debug-info');
+        const distanceDisplay = document.getElementById('distance-display');
+        const errorBox = document.getElementById('error-box');
+        const errorText = document.getElementById('error-text');
+        const loading = document.getElementById('loading');
+        const historyContainer = document.getElementById('measurement-history');
+        const historyList = document.getElementById('history-list');
+
+        function updateDebug(message) {
+            debugInfo.innerHTML = message;
+        }
+
+        // Check WebXR support
+        async function init() {
+            loading.classList.remove('hidden');
+            updateDebug('Checking WebXR support...');
+            
+            if (!navigator.xr) {
+                showError('WebXR not supported on this device');
+                startBtn.disabled = true;
+                startBtn.innerHTML = '<span>❌</span><span>AR Not Supported</span>';
+                loading.classList.add('hidden');
+                updateDebug('❌ No WebXR API found');
+                return;
+            }
+
+            try {
+                const supported = await navigator.xr.isSessionSupported('immersive-ar');
+                if (!supported) {
+                    showError('AR not available on this device');
+                    startBtn.disabled = true;
+                    startBtn.innerHTML = '<span>❌</span><span>AR Not Supported</span>';
+                    updateDebug('❌ immersive-ar not supported');
+                } else {
+                    updateDebug('✅ WebXR ready!');
+                }
+            } catch (err) {
+                showError('Failed to check AR support');
+                startBtn.disabled = true;
+                updateDebug(`❌ Error: ${err.message}`);
+            }
+            
+            loading.classList.add('hidden');
+        }
+
+        function showError(message) {
+            errorText.textContent = message;
+            errorBox.classList.remove('hidden');
+        }
+
+        function hideError() {
+            errorBox.classList.add('hidden');
+        }
+
+        function updateInstructions(text) {
+            instructions.textContent = text;
+        }
+
+        // Start AR session
+        async function startAR() {
+            // -----------------------------------------------------------------
+            //  >>> CRITICAL FIX: Prevent double-request <<<
+            if (xrSession !== null) {
+                updateDebug('⚠️ AR session is already active or starting.');
+                return; 
+            }
+            // -----------------------------------------------------------------
+            
+            try {
+                updateDebug('Starting AR session...');
+                const gl = canvas.getContext('webgl', { xrCompatible: true });
+
+                // Initialize Three.js
+                scene = new THREE.Scene();
+                camera = new THREE.PerspectiveCamera(70, window.innerWidth / window.innerHeight, 0.01, 20);
+                
+                renderer = new THREE.WebGLRenderer({
+                    canvas: canvas,
+                    context: gl,
+                    alpha: true,
+                    antialias: true
+                });
+                renderer.setPixelRatio(window.devicePixelRatio);
+                renderer.setSize(window.innerWidth, window.innerHeight);
+                renderer.xr.enabled = true;
+
+                // Add lighting
+                const light = new THREE.HemisphereLight(0xffffff, 0xbbbbff, 1);
+                scene.add(light);
+
+                // Create BIGGER reticle that's easier to see
+                const reticleGeometry = new THREE.RingGeometry(0.03, 0.04, 32).rotateX(-Math.PI / 2);
+                const reticleMaterial = new THREE.MeshBasicMaterial({ 
+                    color: 0x00ff00,
+                    side: THREE.DoubleSide
+                });
+                reticle = new THREE.Mesh(reticleGeometry, reticleMaterial);
+                reticle.matrixAutoUpdate = false;
+                reticle.visible = false;
+                scene.add(reticle);
+
+                updateDebug('Requesting AR session...');
+
+                // Start XR session
+                xrSession = await navigator.xr.requestSession('immersive-ar', {
+                    // NOTE: 'dom-overlay' is now optional to support more devices
+                    requiredFeatures: ['hit-test', 'local'], 
+                    optionalFeatures: ['dom-overlay'],
+                    domOverlay: { root: document.body }
+                });
+
+                updateDebug('AR session started!');
+
+                await renderer.xr.setSession(xrSession);
+                xrRefSpace = await xrSession.requestReferenceSpace('local');
+                
+                const viewerSpace = await xrSession.requestReferenceSpace('viewer');
+                hitTestSource = await xrSession.requestHitTestSource({ space: viewerSpace });
+
+                updateDebug('Hit test source ready!<br>Move phone slowly...');
+
+                // Update UI
+                startBtn.classList.add('hidden');
+                activeControls.classList.remove('hidden');
+                statusBadge.classList.remove('hidden');
+                updateInstructions('SLOWLY move phone around to detect surfaces');
+                hideError();
+
+                // Start render loop
+                xrSession.requestAnimationFrame(onXRFrame);
+
+                // Handle taps
+                canvas.addEventListener('click', handleTap);
+
+                // Handle session end
+                xrSession.addEventListener('end', onSessionEnd);
+
+            } catch (err) {
+                // IMPORTANT: Clear the session variable if the request failed
+                xrSession = null; 
+                showError(`Failed to start AR: ${err.message}`);
+                updateDebug(`❌ Error: ${err.message}`);
+            }
+        }
+
+        function onXRFrame(time, frame) {
+            xrSession.requestAnimationFrame(onXRFrame);
+            frameCount++;
+
+            const pose = frame.getViewerPose(xrRefSpace);
+            if (!pose) {
+                if (frameCount % 60 === 0) {
+                    updateDebug('⏳ Waiting for pose...<br>Keep moving phone!');
+                }
+                renderer.render(scene, camera); // Continue rendering previous frame
+                return;
+            }
+
+            const view = pose.views[0];
+            const viewport = xrSession.renderState.baseLayer.getViewport(view);
+            renderer.setSize(viewport.width, viewport.height);
+
+            camera.matrix.fromArray(view.transform.matrix);
+            camera.projectionMatrix.fromArray(view.projectionMatrix);
+            camera.updateMatrixWorld(true);
+
+            // Update reticle - THIS IS THE KEY PART
+            if (hitTestSource) {
+                hitTestResults = frame.getHitTestResults(hitTestSource);
+                
+                if (hitTestResults.length > 0) {
+                    const hit = hitTestResults[0];
+                    const hitPose = hit.getPose(xrRefSpace);
+                    
+                    if (hitPose) {
+                        reticle.visible = true;
+                        reticle.matrix.fromArray(hitPose.transform.matrix);
+                        
+                        if (!reticleVisible) {
+                            reticleVisible = true;
+                            updateDebug('✅ SURFACE FOUND!<br>Green ring visible<br>Tap to measure!');
+                            updateInstructions('Surface detected! Tap to place first point');
+                        }
+                    }
+                } else {
+                    reticle.visible = false;
+                    if (reticleVisible && frameCount % 60 === 0) {
+                        reticleVisible = false;
+                        updateDebug('🔍 Looking for surface...<br>Point at floor/table<br>Move slowly');
+                        updateInstructions('Point at a flat surface and move slowly');
+                    }
+                }
+            }
+
+            // Debug update every 2 seconds
+            if (frameCount % 120 === 0 && !reticleVisible) {
+                updateDebug(`🔍 Scanning... (${Math.floor(frameCount/60)}s)<br>Hits: ${hitTestResults.length}<br>Move phone in circles`);
+            }
+
+            renderer.render(scene, camera);
+        }
+
+        function handleTap() {
+            if (!reticle || !reticle.visible) {
+                updateDebug('⚠️ No surface detected<br>Keep moving phone!');
+                return;
+            }
+
+            const position = new THREE.Vector3();
+            position.setFromMatrixPosition(reticle.matrix);
+
+            // Create BIGGER point marker
+            const pointGeometry = new THREE.SphereGeometry(0.02, 16, 16);
+            const pointMaterial = new THREE.MeshBasicMaterial({ color: 0xff0000 });
+            const point = new THREE.Mesh(pointGeometry, pointMaterial);
+            point.position.copy(position);
+            scene.add(point);
+            points.push(point);
+
+            updateDebug(`✅ Point ${points.length} placed!`);
+
+            // If we have 2 points, calculate distance
+            if (points.length === 2) {
+                const p1 = points[0].position;
+                const p2 = points[1].position;
+                const distance = p1.distanceTo(p2);
+
+                // Draw THICKER line
+                const lineGeometry = new THREE.BufferGeometry().setFromPoints([p1, p2]);
+                const lineMaterial = new THREE.LineBasicMaterial({ 
+                    color: 0x00ffff,
+                    linewidth: 5
+                });
+                const line = new THREE.Line(lineGeometry, lineMaterial);
+                scene.add(line);
+                lines.push(line);
+
+                // Display distance
+                const distanceCm = (distance * 100).toFixed(2);
+                const distanceM = distance.toFixed(3);
+                distanceDisplay.textContent = `${distanceCm} cm (${distanceM} m)`;
+                distanceDisplay.classList.remove('hidden');
+
+                // Add to history
+                const measurement = {
+                    distance: distanceCm,
+                    time: new Date().toLocaleTimeString()
+                };
+                measurements.push(measurement);
+                updateHistory();
+
+                updateDebug(`📏 Distance: ${distanceCm} cm`);
+                updateInstructions('Measurement complete! Tap "Clear" to measure again');
+            } else {
+                updateInstructions('Tap another point to complete measurement');
+                updateDebug('👆 Tap again for 2nd point');
+            }
+        }
+
+        function updateHistory() {
+            if (measurements.length === 0) {
+                historyContainer.classList.add('hidden');
+                return;
+            }
+
+            historyContainer.classList.remove('hidden');
+            const recent = measurements.slice(-5).reverse();
+            historyList.innerHTML = recent.map(m => `
+                <div class="history-item">
+                    <span>${m.distance} cm</span>
+                    <span class="history-time">${m.time}</span>
+                </div>
+            `).join('');
+        }
+
+        function clearMeasurements() {
+            // Remove points
+            points.forEach(point => {
+                scene.remove(point);
+                point.geometry.dispose();
+                point.material.dispose();
+            });
+            points = [];
+
+            // Remove lines
+            lines.forEach(line => {
+                scene.remove(line);
+                line.geometry.dispose();
+                line.material.dispose();
+            });
+            lines = [];
+
+            distanceDisplay.classList.add('hidden');
+            updateInstructions('Point at a surface and tap to place measurement points');
+            updateDebug('🔄 Cleared! Ready to measure');
+        }
+
+        function onSessionEnd() {
+            canvas.removeEventListener('click', handleTap);
+            startBtn.classList.remove('hidden');
+            activeControls.classList.add('hidden');
+            statusBadge.classList.add('hidden');
+            updateInstructions('Session ended - Tap "Start AR" to restart');
+            updateDebug('Session ended');
+            
+            // Critical cleanup
+            xrSession = null; 
+            frameCount = 0;
+            reticleVisible = false;
+        }
+
+        // Event listeners
+        startBtn.addEventListener('click', startAR);
+        clearBtn.addEventListener('click', clearMeasurements);
+        endBtn.addEventListener('click', () => {
+            if (xrSession) {
+                xrSession.end();
+            }
+        });
+
+        // Initialize
+        init();
+    </script>
+</body>
+</html>
